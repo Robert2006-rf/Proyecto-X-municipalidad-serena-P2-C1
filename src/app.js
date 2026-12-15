@@ -12,6 +12,9 @@ const PORT = process.env.PORT || 3000;
 
 app.disable('x-powered-by');
 app.use(cors());
+// El resto de la API se mantiene en 100 kb; solo la subida de evidencias necesita
+// más, porque el archivo viaja en base64 (≈ 1,37× su tamaño real).
+app.use('/api/evidencias', express.json({ limit: process.env.EVIDENCIAS_LIMITE_JSON || '8mb' }));
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 

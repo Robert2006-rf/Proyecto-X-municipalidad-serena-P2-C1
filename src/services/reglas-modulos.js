@@ -6,7 +6,7 @@
 
 const db = require('../config/db');
 const { puede, ROL_DELEGADO } = require('../config/permisos');
-const { hoyChile, aFechaTexto, diasEntre } = require('../utils/fechas');
+const { hoyChile, aFechaTexto, diasEntre, sumarDias } = require('../utils/fechas');
 const { evaluarPuntaje, validarFechaIngreso, validarTopeDiario } = require('../utils/reglas');
 const { periodoDe } = require('./matriz');
 
@@ -14,6 +14,8 @@ const error = (status, message) => ({ status, message });
 const pad = n => String(n).padStart(5, '0');
 const temporal = () => `TMP-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 const veEquipo = auth => puede(auth.permisos, 'equipo', 'ver');
+// Plazo por defecto del compromiso que se crea al derivar una gestión al tubo.
+const DIAS_COMPROMISO_TUBO = Number(process.env.DIAS_COMPROMISO_TUBO || 7);
 
 // ¿La persona pertenece (activa) a la delegación?
 async function perteneceA(idUsuario, idDelegacion) {
@@ -104,15 +106,27 @@ const reglas = {
           codigo = `${area === 'GSOC' ? 'SOC' : 'GES'}-${pad(id)}`;
           await db.query('UPDATE gestiones SET codigo = ?, codigo_area = ? WHERE id_gestion = ?', [codigo, codigoArea, id]);
         }
+        // Derivación automática al tubo. Lo que se arrastra desde la gestión:
+        //  · ámbito EXT cuando la gestión atendió a un vecino, INT cuando es trabajo interno;
+        //  · el solicitante con su RUT, para no perder a quién se le respondió;
+        //  · una fecha de compromiso por defecto, porque un compromiso sin plazo no se puede seguir.
         let tubo = null;
         if (Number(dato('ingreso_tubo'))) {
           const [ya] = await db.query('SELECT codigo FROM tubo WHERE id_gestion = ?', [id]);
           if (ya.length) tubo = ya[0].codigo;
           else {
+            const nombre = (dato('contacto_nombre') || '').trim();
+            const rut = (dato('contacto_rut') || '').trim();
+            const solicitante = nombre ? (rut ? `${nombre} (${rut})` : nombre) : 'Sin identificar';
+            const ambito = nombre || rut ? 'EXT' : 'INT';
+            // Nunca en el pasado: si la gestión es de una semana anterior, se cuenta desde hoy.
+            const base = fecha > hoyChile() ? fecha : hoyChile();
+            const compromiso = sumarDias(base, DIAS_COMPROMISO_TUBO);
             const [r] = await db.query(
-              `INSERT INTO tubo (codigo, id_gestion, titulo, solicitante, ambito, estado, fecha_solicitud, id_delegacion, id_responsable)
-               VALUES (?, ?, ?, ?, 'INT', 'Ingresado', ?, ?, ?)`,
-              [temporal(), id, dato('actividad'), dato('contacto_nombre') || 'Sin identificar', fecha, idDelegacion, idResp]
+              `INSERT INTO tubo (codigo, id_gestion, titulo, solicitante, ambito, estado, fecha_solicitud, fecha_compromiso, avance, id_delegacion, id_responsable)
+               VALUES (?, ?, ?, ?, ?, 'Ingresado', ?, ?, ?, ?, ?)`,
+              [temporal(), id, dato('actividad'), solicitante, ambito, fecha, compromiso,
+                `Derivado automáticamente desde la gestión ${codigo || ''}.`.trim(), idDelegacion, idResp]
             );
             tubo = `TUB-${pad(r.insertId)}`;
             await db.query('UPDATE tubo SET codigo = ? WHERE id_tubo = ?', [tubo, r.insertId]);

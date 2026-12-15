@@ -84,7 +84,7 @@ test('regla 1: si el usuario atendido es el delegado, la gestión se guarda pero
   assert.equal(r.cuerpo.puntua, false);
   assert.match(r.cuerpo.aviso, /delegado/i);
   // también se detecta por nombre
-  const r2 = await c.post('apoyo', '/gestiones', ges(c, { contacto_nombre: 'Diego Delegado' }));
+  const r2 = await c.post('apoyo', '/gestiones', ges(c, { contacto_nombre: 'Hernán Castillo Pérez' }));
   assert.equal(r2.cuerpo.puntua, false);
 });
 

@@ -26,6 +26,7 @@
 .tabla td { padding:.55rem .75rem; border-top:1px solid #e2e8f0; font-size:.875rem; vertical-align:top; }
 .pastilla { display:inline-block; padding:.1rem .55rem; border-radius:999px; font-size:.72rem; font-weight:700; }
 .p-ok { background:#dcfce7; color:#166534; } .p-off { background:#e2e8f0; color:#475569; }
+.p-no { background:#fee2e2; color:#991b1b; }
 .cod-caja { width:2.75rem; height:3.25rem; text-align:center; font-size:1.5rem; font-weight:700; border-radius:.5rem; border:2px solid #cbd5e1; background:#fff; color:#0f172a; }
 .cod-caja:focus { border-color: var(--muni-acento); }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
@@ -56,3 +57,33 @@
 .grupo-vista { display:inline-flex; gap:.25rem; }
 .grupo-vista .activa { background:#DB0032; color:#fff; border-color:#DB0032; }
 @media (prefers-reduced-motion: reduce) { .tarjeta.arrastrando { opacity:1; } }
+
+/* ─── Teléfono ───────────────────────────────────────────────────────────────
+   El sistema se usa en terreno desde el teléfono: subir la foto de una atención
+   y revisarla. Estas reglas valen hasta 767 px, donde Tailwind aún no aplica md:. */
+@media (max-width: 767px) {
+  /* El menú tiene más de veinte módulos: en el teléfono se despliega, no se desplaza. */
+  .menu-lateral { display:none; flex-direction:column; max-height:60vh; overflow-y:auto; border-right:0; border-bottom:1px solid #e2e8f0; }
+  .menu-lateral.abierto { display:flex; }
+  .menu-lateral .menu-item { width:100%; justify-content:flex-start; }
+
+  /* Dedo, no puntero: ningún control bajo 44 px de alto. */
+  .btn, .menu-item, .campo, select, input[type="file"] + * { min-height:44px; }
+  .btn.\!py-1, .btn.\!text-xs { min-height:40px; }
+
+  /* Las tablas anchas se desplazan dentro de su caja, no estiran la página. */
+  table { display:block; overflow-x:auto; white-space:nowrap; }
+  .tablero { grid-template-columns:1fr; }
+  .columna { max-height:none; }
+
+  /* La cabecera no debe comerse media pantalla. */
+  header .text-right { display:none; }
+  #insignia-periodo, #insignia { padding:.35rem .6rem; }
+  #per-avance { display:none; }
+
+  /* Los diálogos de SweetAlert2 ocupan el ancho útil. */
+  .swal2-popup { width:94vw !important; max-width:94vw !important; }
+}
+
+/* Quien prefiere menos movimiento no ve transiciones. */
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }

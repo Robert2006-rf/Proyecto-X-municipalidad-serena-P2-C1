@@ -12,6 +12,8 @@ Thumbs.db
 
 # Descargas y resultados generados
 downloads/
+# Archivos de evidencia subidos por los usuarios: nunca van al repositorio
+uploads/
 resultados-estres-*.csv
 *.log
 

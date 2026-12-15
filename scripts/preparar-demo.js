@@ -21,11 +21,11 @@ const { ROLES_DEMO, normalizarPermisos, validarPermisos } = require('../src/conf
 
 // Usuarios de demostración: uno por rol. delegaciones: 'todas' | número de delegaciones activas (desde la primera).
 const USUARIOS_DEMO = [
-  { nombre: 'Sofia Superadmin', correo: 'superadmin@demo.sgr.cl', rol: 'Superadministrador', delegaciones: 1 },
-  { nombre: 'Camila Coordinadora', correo: 'coordinador@demo.sgr.cl', rol: 'Coordinador', delegaciones: 'todas' },
-  { nombre: 'Diego Delegado', correo: 'delegado@demo.sgr.cl', rol: 'Delegado municipal', delegaciones: 1 },
-  { nombre: 'Fabiola Funcionaria', correo: 'funcionario@demo.sgr.cl', rol: 'Funcionario', delegaciones: 1 },
-  { nombre: 'Carlos Consultor', correo: 'consultor@demo.sgr.cl', rol: 'Consultor', delegaciones: 2 }
+  { nombre: 'Andrea Salinas Bravo', correo: 'superadmin@demo.sgr.cl', rol: 'Superadministrador', delegaciones: 1 },
+  { nombre: 'Patricia Vega Riquelme', correo: 'coordinador@demo.sgr.cl', rol: 'Coordinador', delegaciones: 'todas' },
+  { nombre: 'Hernán Castillo Pérez', correo: 'delegado@demo.sgr.cl', rol: 'Delegado municipal', delegaciones: 1 },
+  { nombre: 'Daniela Morales Rojas', correo: 'funcionario@demo.sgr.cl', rol: 'Funcionario', delegaciones: 1 },
+  { nombre: 'Felipe Guzmán Silva', correo: 'consultor@demo.sgr.cl', rol: 'Consultor', delegaciones: 2 }
 ];
 const ROLES_CON_TODAS_LAS_DELEGACIONES = ['Administrador', 'Coordinador'];
 

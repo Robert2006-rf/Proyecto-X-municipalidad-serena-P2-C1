@@ -12,8 +12,9 @@ const { puede } = require('../config/permisos');
 const { alcance } = require('../utils/delegaciones');
 const { hoyChile, aFechaTexto } = require('../utils/fechas');
 const { ventanaIngreso } = require('../utils/reglas');
+const { validarRut } = require('../utils/validar');
 const { crearXlsx } = require('../utils/xlsx');
-const { periodoDe, calcularDe, equipoDe } = require('../services/matriz');
+const { periodoDe, calcularDe, equipoDe, normalizarPeriodo } = require('../services/matriz');
 
 const FALLA = { status: 'error', message: 'Error del servidor.' };
 const falla = (res, err, msg) => { console.error(err); res.status(500).json({ ...FALLA, message: msg }); };
@@ -21,21 +22,40 @@ const idValido = v => { const n = Number(v); return Number.isInteger(n) && n > 0
 const veEquipo = auth => puede(auth.permisos, 'equipo', 'ver');
 const fechasTexto = f => ({ ...f, fecha_solicitud: aFechaTexto(f.fecha_solicitud), fecha_compromiso: aFechaTexto(f.fecha_compromiso), fecha_realizado: aFechaTexto(f.fecha_realizado) });
 
+// Período sobre el que se responde: el que pidió el usuario con ?periodo=, o el vigente.
+// Permite mirar un trimestre anterior sin cambiar nada en la base.
+async function periodoPedido(req, hoy) {
+  const id = idValido(req.query.periodo);
+  if (!id) return periodoDe(hoy);
+  const [f] = await db.query("SELECT * FROM periodos WHERE id_periodo = ? AND LOWER(estado) = 'activo'", [id]);
+  return f.length ? normalizarPeriodo(f[0]) : null;
+}
+
 // ─── Período vigente ─────────────────────────────────────────────────────────
 // Contexto de la sesión, no un módulo: cualquier usuario autenticado debe poder ver
 // en qué trimestre está trabajando y cuánto lleva corrido, sin permisos especiales.
 router.get('/periodo-vigente', authRequired, async (req, res) => {
   try {
     const hoy = hoyChile();
-    const periodo = await periodoDe(hoy);
-    if (!periodo) return res.json({ status: 'success', data: null, hoy });
+    // Todos los trimestres activos, para el selector de la barra superior.
+    const [lista] = await db.query(
+      "SELECT id_periodo AS id, nombre, fecha_inicio, fecha_fin FROM periodos WHERE LOWER(estado) = 'activo' ORDER BY fecha_inicio DESC"
+    );
+    const periodos = lista.map(p => ({
+      id: Number(p.id), nombre: p.nombre,
+      fecha_inicio: aFechaTexto(p.fecha_inicio), fecha_fin: aFechaTexto(p.fecha_fin),
+      vigente: aFechaTexto(p.fecha_inicio) <= hoy && aFechaTexto(p.fecha_fin) >= hoy
+    }));
+    const periodo = await periodoPedido(req, hoy);
+    if (!periodo) return res.json({ status: 'success', data: null, hoy, periodos });
     const { objetivoDelDia } = require('../utils/puntaje');
     const o = objetivoDelDia({ periodo, hoy });
     const v = ventanaIngreso(hoy, periodo.cierre_dia_semana);
     res.json({
-      status: 'success', hoy,
+      status: 'success', hoy, periodos,
       data: {
         id: periodo.id, nombre: periodo.nombre,
+        vigente: periodo.fecha_inicio <= hoy && periodo.fecha_fin >= hoy,
         fecha_inicio: periodo.fecha_inicio, fecha_fin: periodo.fecha_fin,
         dias: o.diasPeriodo, transcurridos: o.transcurridos, objetivo: o.objetivo,
         cierre_dia_semana: periodo.cierre_dia_semana, max_gestiones_dia: periodo.max_gestiones_dia,
@@ -45,6 +65,38 @@ router.get('/periodo-vigente', authRequired, async (req, res) => {
     });
   } catch (err) { falla(res, err, 'Error al consultar el período.'); }
 });
+
+// ─── ¿El vecino tiene algún cargo en una organización? ───────────────────────
+// Se consulta al escribir el RUT en el formulario de atención o de gestión.
+// Importa porque atender al presidente de una junta de vecinos no es lo mismo
+// que atender a un vecino cualquiera: quien registra debe saberlo en el momento.
+router.get('/lookup/vecino', authRequired,
+  requirePermiso([['atenciones', 'crear'], ['gestiones', 'crear'], ['gestiones', 'editar'], ['directiva', 'ver']]),
+  async (req, res) => {
+    try {
+      const rut = validarRut(req.query.rut);
+      if (!rut) return res.json({ status: 'success', data: { rut: null, cargos: [] } });
+      const [filas] = await db.query(
+        `SELECT d.cargo, d.nombre, d.fecha_inicio, d.fecha_termino, o.id_organizacion, o.nombre AS organizacion, o.territorio
+           FROM organizacion_directiva d
+           JOIN organizaciones o ON o.id_organizacion = d.id_organizacion
+          WHERE d.rut = ? AND LOWER(d.estado) = 'activo' AND LOWER(o.estado) = 'activo'
+          ORDER BY o.nombre, d.cargo`, [rut]
+      );
+      res.json({
+        status: 'success',
+        data: {
+          rut,
+          nombre: filas.length ? filas[0].nombre : null,
+          cargos: filas.map(f => ({
+            cargo: f.cargo, organizacion: f.organizacion, territorio: f.territorio,
+            id_organizacion: Number(f.id_organizacion),
+            fecha_inicio: aFechaTexto(f.fecha_inicio), fecha_termino: aFechaTexto(f.fecha_termino)
+          }))
+        }
+      });
+    } catch (err) { falla(res, err, 'Error al consultar al vecino.'); }
+  });
 
 // ─── Listas auxiliares para los formularios ──────────────────────────────────
 // Ítems que el usuario puede registrar (las metas de su cargo en el período vigente) y la ventana de fechas permitida.
@@ -157,7 +209,7 @@ router.put('/tubo/:id/estado', authRequired, requirePermiso('tubo', 'editar'), a
 router.get('/semaforo', authRequired, requirePermiso('semaforo', 'ver'), async (req, res) => {
   try {
     const hoy = hoyChile();
-    const periodo = await periodoDe(hoy);
+    const periodo = await periodoPedido(req, hoy);
     if (!periodo) return res.json({ status: 'success', periodo: null, hoy });
     const [u] = await db.query('SELECT u.id_usuario AS id, u.nombre, u.id_rol, r.nombre AS rol FROM usuarios u JOIN roles r ON r.id_rol = u.id_rol WHERE u.id_usuario = ?', [req.auth.usuario.id]);
     res.json({ status: 'success', hoy, ...(await calcularDe({ ...u[0], id: Number(u[0].id), id_rol: Number(u[0].id_rol) }, periodo, hoy)) });
@@ -168,7 +220,7 @@ router.get('/semaforo/equipo', authRequired, requirePermiso('equipo', 'ver'), as
   try {
     if (!req.auth.delegacion) return res.status(403).json({ status: 'error', message: 'Tu cuenta no tiene una delegación autorizada.' });
     const hoy = hoyChile();
-    const periodo = await periodoDe(hoy);
+    const periodo = await periodoPedido(req, hoy);
     if (!periodo) return res.json({ status: 'success', periodo: null, hoy, filas: [] });
     res.json({ status: 'success', hoy, periodo, ...(await equipoDe(req.auth.delegacion.id, periodo, hoy)) });
   } catch (err) { falla(res, err, 'Error al calcular el puntaje del equipo.'); }
@@ -178,7 +230,7 @@ router.get('/semaforo/equipo/export', authRequired, requirePermiso('equipo', 've
   try {
     if (!req.auth.delegacion) return res.status(403).json({ status: 'error', message: 'Tu cuenta no tiene una delegación autorizada.' });
     const hoy = hoyChile();
-    const periodo = await periodoDe(hoy);
+    const periodo = await periodoPedido(req, hoy);
     if (!periodo) return res.status(404).json({ status: 'error', message: 'No hay un período activo para exportar.' });
     const eq = await equipoDe(req.auth.delegacion.id, periodo, hoy);
     if (!eq.filas.length) return res.status(404).json({ status: 'error', message: 'No hay personal con metas para exportar.' });

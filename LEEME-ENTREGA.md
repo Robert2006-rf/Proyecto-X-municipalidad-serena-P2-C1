@@ -47,9 +47,10 @@ Instrucciones completas en `docs/Matriz-SGR.md`. Orden en el servidor, sobre lo 
 1. Respaldo de la base y copiar el contenido de este zip sobre el proyecto (`src/`, `scripts/`, `database/`, `tests/`, `docs/`).
 2. `mysql -u root -p sgr_laserena_db < database/03_matriz.sql` y luego `database/04_matriz_ampliacion.sql` (ambos repetibles)
 3. `node scripts/preparar-matriz.js` (simulación) → `node scripts/preparar-matriz.js --aplicar`
-4. `pm2 restart sgr-api --update-env`
+4. Crear la carpeta de evidencias y dejársela al proceso: `mkdir -p uploads/evidencias && chmod 750 uploads/evidencias`
+5. `npm install` (no hay dependencias nuevas, pero conviene asegurarse) y `pm2 restart sgr-api --update-env`
 
-**Verificado:** 112 pruebas automáticas (SQLite) y la interfaz en Chromium contra la lógica real (semáforo, gestiones, tubo, equipo, valoraciones, ausencias, metas, períodos) sin errores de JavaScript.
+**Verificado:** 131 pruebas automáticas (SQLite) y la interfaz en Chromium contra la lógica real, en escritorio (1400 px) y en teléfono (390 px), sin errores de JavaScript. Se probó el recorrido completo de una evidencia: adjuntarla desde el teléfono con reducción de la foto, revisarla desde la bandeja de la jefatura y comprobar que al aprobarla la gestión queda verificada.
 **No verificado:** `03_matriz.sql` y las consultas contra MySQL real, Express/bcrypt/SMTP reales, y el estilo final con Tailwind (la prueba usó un sustituto sin red). Pruébalo primero en AWS.
 
 Catálogo de JJVV (opcional): `node scripts/importar-jjvv.js ruta/planilla.xlsx` y luego con `--aplicar`. Usa `exceljs`, que ya es dependencia del proyecto; esa lectura de .xlsx **no se probó aquí** (sin npm), solo la lectura de .csv con tu planilla real.

@@ -2,10 +2,11 @@
 
 ## Instalación (después de copiar el código)
 1. Respaldo: `sudo mysqldump sgr_laserena_db > ~/respaldo_sgr_$(date +%F).sql`
-2. Crear tablas (solo agrega, no borra; los tres son repetibles):
+2. Crear tablas (solo agrega, no borra; los cuatro son repetibles):
    `mysql -u root -p sgr_laserena_db < database/03_matriz.sql`
    `mysql -u root -p sgr_laserena_db < database/04_matriz_ampliacion.sql`
    `mysql -u root -p sgr_laserena_db < database/05_mejoras.sql`
+   `mysql -u root -p sgr_laserena_db < database/06_evidencias.sql`
 3. Cargar período, ítems, cargos y metas: `node scripts/preparar-matriz.js` (simulación) y luego `node scripts/preparar-matriz.js --aplicar`.
    Los roles que ya existen reciben los módulos nuevos sin perder los que tenían.
 4. Solo para demostración: `node scripts/preparar-matriz.js --aplicar --clave-demo='...' --datos-demo` crea un usuario por cargo (`apoyo@demo.sgr.cl`, `organizaciones@…`, `social@…`, `planificacion@…`, `servicios@…`, `seguridad@…`, `compras@…`) con gestiones y tubo **ficticios**.
@@ -63,6 +64,29 @@ Todo lo de esta sección se instala con `database/05_mejoras.sql`.
 - **Arrastrar y soltar.** En el tablero, las tarjetas se mueven a la columna siguiente arrastrándolas. Solo se aceptan saltos de un paso hacia adelante: la interfaz no deja soltar en una columna anterior y el servidor aplica la misma regla, así que arrastrar nunca otorga un permiso que no se tiene. El botón de avanzar sigue existiendo para quien prefiera usarlo o no pueda arrastrar.
 - **No se agenda en el pasado.** La fecha de compromiso del tubo no puede ser anterior a hoy, ni al crear ni al cambiarla. Editar otros campos de una gestión antigua sigue funcionando: la regla solo se aplica cuando la fecha cambia.
 - **Período visible.** La barra superior muestra siempre el período de la matriz en el que se está trabajando, con el día corrido del trimestre y el avance que corresponde a la fecha. Si hoy no cae dentro de ningún período activo lo dice, porque sin período no se pueden registrar gestiones. Lo ve cualquier usuario autenticado: es contexto de la sesión, no un módulo con permisos.
+
+## Cuarta parte: cierre del proyecto (diciembre)
+
+Se instala con `database/06_evidencias.sql`.
+
+- **Evidencias con archivo.** Antes la gestión guardaba un «código de foto» escrito a mano; ahora se adjunta el archivo. Una evidencia respalda una gestión o un compromiso del tubo, nunca las dos. Se aceptan JPG, PNG, WEBP y PDF de hasta 5 MB.
+- **Aprobación por la jefatura.** Cada evidencia nace *Pendiente* y la jefatura la aprueba o la rechaza indicando el motivo. **Nadie puede revisar una evidencia que subió él mismo.** Aprobar la evidencia es lo que marca la gestión como verificada: reemplaza el botón «Verificar» suelto que existía antes.
+- **Desde el teléfono.** El menú se repliega, los controles respetan el mínimo de 44 px y el botón «Tomar foto» abre la cámara. La foto se reduce a 1600 px antes de subirla, así que una captura de teléfono viaja en decenas de KB en vez de varios MB.
+- **Selector de trimestre.** La barra superior permite cambiar de período; el semáforo, la vista de equipo y su exportación responden al trimestre elegido. Un trimestre ya terminado exige el 100 %.
+- **Aviso de cargo del vecino.** Al escribir el RUT en el ingreso de atención o en el registro de gestiones, el sistema avisa si esa persona ocupa un cargo en alguna organización comunitaria («Camila Rojas Fuentes es Presidente de Junta de Vecinos Las Acacias»).
+- **Derivación al tubo corregida.** Al marcar «ingresar al tubo», el compromiso se crea con el solicitante y su RUT, con ámbito EXT si se atendió a un vecino (antes siempre decía INT) y con una fecha de compromiso a 7 días, porque un compromiso sin plazo no se puede seguir.
+
+### Seguridad de los archivos
+Son decisiones deliberadas, documentadas para la sección 6 del informe:
+
+| Riesgo | Control |
+|---|---|
+| Subir un ejecutable disfrazado de imagen | Se comprueban los primeros bytes del archivo contra el tipo declarado; un PDF renombrado a `.png` se rechaza |
+| Escribir fuera de la carpeta (`../../etc/passwd`) | El nombre en disco es aleatorio (32 hex + extensión); el nombre del usuario solo se guarda como texto |
+| Servir el archivo como página | Los archivos viven fuera de `src/public`; se entregan por un endpoint que valida sesión, permiso y delegación, con `X-Content-Type-Options: nosniff` |
+| Agotar el disco o la memoria | Tope de 5 MB por archivo, validado antes de decodificar; el límite de JSON se amplía solo en la ruta de evidencias |
+| Ver evidencias de otra delegación | El alcance se aplica en la consulta, no en la interfaz |
+| Auto-aprobarse el respaldo | El servidor rechaza la revisión cuando el revisor es quien subió el archivo |
 
 ## Pendiente
 - Los puntos 6 y 10 del correo son criterios de evaluación, no reglas técnicas, y no se programaron.

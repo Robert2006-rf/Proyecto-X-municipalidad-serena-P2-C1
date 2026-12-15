@@ -12,6 +12,7 @@
 <body class="bg-slate-100 font-sans text-slate-800 min-h-screen flex flex-col">
   <header class="bg-muni-red text-white shadow-md border-b-4 border-amber-500">
     <div class="px-4 py-2.5 flex flex-wrap items-center gap-3">
+      <button id="abrir-menu" class="md:hidden btn btn-sec !py-1.5 !px-3" aria-expanded="false" aria-controls="menu" aria-label="Abrir el menú de módulos"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
       <div class="bg-white px-3 py-1.5 rounded-lg"><img src="/assets/horizontal-color.png" alt="Municipalidad de La Serena" class="h-9 w-auto" onerror="this.onerror=null;this.src='/assets/horizontal-color.svg';"></div>
       <p class="text-xs text-red-100 font-medium border-l border-white/30 pl-3 hidden sm:block">Sistema de Gestión y Registro (SGR)</p>
       <div class="ml-auto flex flex-wrap items-center gap-3">
@@ -25,6 +26,8 @@
           <i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
           <span class="sr-only">Período vigente:</span>
           <div class="leading-tight">
+            <label for="per-selector" class="sr-only">Trimestre</label>
+            <select id="per-selector" class="hidden text-slate-800 rounded px-1 py-0.5 text-sm font-semibold max-w-[13rem]"></select>
             <strong id="per-nombre">—</strong>
             <div class="text-[11px] text-red-100" id="per-avance"></div>
           </div>
@@ -39,7 +42,7 @@
   </header>
 
   <div class="flex flex-1 flex-col md:flex-row">
-    <nav id="menu" class="md:w-60 bg-white border-r border-slate-200 p-3 flex md:flex-col gap-1 overflow-x-auto" aria-label="Módulos"></nav>
+    <nav id="menu" class="menu-lateral md:w-60 bg-white border-r border-slate-200 p-3 flex md:flex-col gap-1" aria-label="Módulos"></nav>
     <main id="contenido" class="flex-1 p-4 md:p-6 min-w-0" aria-live="polite"></main>
   </div>
 
@@ -185,10 +188,11 @@
   };
   const ORDEN = ['atenciones', 'delegaciones', 'roles', 'usuarios', 'items-metas', 'tipos-atencion', 'sub-atenciones'];
   // Matriz SGR: módulos con pantalla propia (PANTALLAS) y listados (MODULOS).
-  const ORDEN_MATRIZ = ['semaforo', 'gestiones', 'tubo', 'cartas', 'equipo', 'valoraciones', 'ausencias', 'organizaciones', 'directiva', 'metas-cargo', 'periodos'];
+  const ORDEN_MATRIZ = ['semaforo', 'gestiones', 'tubo', 'evidencias', 'cartas', 'equipo', 'valoraciones', 'ausencias', 'organizaciones', 'directiva', 'metas-cargo', 'periodos'];
   const PANTALLAS = {
     'semaforo': { etiqueta: 'Mi puntaje y semáforo', icono: 'fa-traffic-light', abrir: () => pantallaSemaforo() },
     'tubo': { etiqueta: 'Tubo de trabajo', icono: 'fa-diagram-project', abrir: () => pantallaTubo() },
+    'evidencias': { etiqueta: 'Evidencias', icono: 'fa-paperclip', abrir: () => pantallaEvidencias() },
     'equipo': { etiqueta: 'Equipo de la delegación', icono: 'fa-people-group', abrir: () => pantallaEquipo() }
   };
   const etiquetaMatriz = id => (PANTALLAS[id] || MODULOS[id]).etiqueta;
@@ -252,23 +256,54 @@
   // Período vigente de la matriz: en qué trimestre se está registrando y cuánto lleva corrido.
   // Si no hay período activo se avisa, porque sin él no se pueden registrar gestiones.
   let periodoVigente = null;
+  let periodoElegido = null;          // id del trimestre que el usuario está mirando
+  // Se añade a las consultas que dependen del trimestre (semáforo, equipo y su exportación).
+  const qPeriodo = (sep = '?') => (periodoElegido ? `${sep}periodo=${periodoElegido}` : '');
+
   async function pintarPeriodo() {
     const caja = $('insignia-periodo');
-    const r = await api('/periodo-vigente');
+    const r = await api(`/periodo-vigente${qPeriodo()}`);
     if (!r.ok) { caja.classList.add('hidden'); return; }
     periodoVigente = r.data.data;
+    const lista = r.data.periodos || [];
     caja.classList.remove('hidden');
     caja.classList.add('flex');
+
+    const sel = $('per-selector'), txt = $('per-nombre');
+    // Con más de un trimestre cargado se puede cambiar; con uno solo, se muestra el nombre.
+    if (lista.length > 1) {
+      sel.innerHTML = lista.map(p => `<option value="${p.id}">${esc(p.nombre)}${p.vigente ? ' (en curso)' : ''}</option>`).join('');
+      sel.value = String(periodoVigente ? periodoVigente.id : (lista.find(p => p.vigente) || lista[0]).id);
+      sel.classList.remove('hidden');
+      txt.classList.add('hidden');
+      if (!sel.dataset.listo) {
+        sel.dataset.listo = '1';
+        sel.addEventListener('change', async () => {
+          const elegido = lista.find(p => String(p.id) === sel.value);
+          periodoElegido = elegido && elegido.vigente ? null : Number(sel.value);
+          await pintarPeriodo();
+          if (PANTALLAS[actual]) abrir(actual);     // el semáforo y el equipo se recalculan
+        });
+      }
+    } else {
+      sel.classList.add('hidden');
+      txt.classList.remove('hidden');
+    }
+
     if (!periodoVigente) {
-      $('per-nombre').textContent = 'Sin período abierto';
+      txt.classList.remove('hidden');
+      sel.classList.add('hidden');
+      txt.textContent = 'Sin período abierto';
       $('per-avance').textContent = 'No se pueden registrar gestiones';
       caja.title = 'Hoy no cae dentro de ningún período activo de la matriz.';
       return;
     }
     const p = periodoVigente;
-    $('per-nombre').textContent = p.nombre;
-    $('per-avance').textContent = `Día ${p.transcurridos} de ${p.dias} · ${pct(p.objetivo)} del trimestre`;
-    caja.title = `Del ${dia(p.fecha_inicio)} al ${dia(p.fecha_fin)}. Hoy se espera un avance de ${pct(p.objetivo)}.`;
+    txt.textContent = p.nombre;
+    $('per-avance').textContent = p.vigente
+      ? `Día ${p.transcurridos} de ${p.dias} · ${pct(p.objetivo)} del trimestre`
+      : `Trimestre cerrado · ${dia(p.fecha_inicio)} al ${dia(p.fecha_fin)}`;
+    caja.title = `Del ${dia(p.fecha_inicio)} al ${dia(p.fecha_fin)}. ${p.vigente ? `Hoy se espera un avance de ${pct(p.objetivo)}.` : 'Estás mirando un trimestre que ya terminó.'}`;
   }
   $('del-selector').addEventListener('change', async e => {
     const nueva = Number(e.target.value);
@@ -319,6 +354,19 @@
     });
   }
 
+  // Menú desplegable del teléfono. En pantalla grande el menú está siempre visible
+  // y estas funciones no hacen nada, porque la clase «abierto» solo pesa bajo 768 px.
+  function cerrarMenuMovil() {
+    const m = $('menu'), b = $('abrir-menu');
+    if (m) m.classList.remove('abierto');
+    if (b) b.setAttribute('aria-expanded', 'false');
+  }
+  function alternarMenuMovil() {
+    const m = $('menu'), b = $('abrir-menu');
+    const abierto = m.classList.toggle('abierto');
+    b.setAttribute('aria-expanded', String(abierto));
+  }
+
   async function abrir(id) {
     if (!id) id = 'inicio';
     if (id !== 'inicio' && id !== 'ingreso' && !PLANTILLAS[id] && !puede(id, 'ver')) id = 'inicio';
@@ -328,6 +376,7 @@
       sucio = false;
     }
     actual = id; marcarMenu(id);
+    cerrarMenuMovil();      // en el teléfono el menú se repliega al elegir un módulo
     if (id === 'inicio') return pantallaInicio();
     if (id === 'ingreso') return pantallaIngreso();
     if (PLANTILLAS[id]) return pantallaPlantilla(id);
@@ -540,7 +589,7 @@
       title: id ? `Editar ${m.singular}` : `Nuevo registro: ${m.singular}`,
       html: `<form id="swal-form" class="text-left space-y-3" novalidate>${html}</form>`,
       width: 640, showCancelButton: true, confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', confirmButtonColor: '#DB0032', focusConfirm: false,
-      didOpen: iniciarBuscadorOrg,
+      didOpen: () => { iniciarBuscadorOrg(); avisarCargo('f_contacto_rut'); },
       preConfirm: async () => {
         const body = {}, errores = {};
         for (const c of m.campos) {
@@ -591,6 +640,39 @@
     }
   }
   // Buscador de organizaciones: consulta al servidor a medida que se escribe y completa solicitante y territorio.
+  // Al escribir el RUT se avisa si ese vecino tiene un cargo en alguna organización.
+  // Atender al presidente de una junta de vecinos no es lo mismo que atender a un vecino
+  // cualquiera, y quien registra tiene que saberlo en el momento, no después.
+  function avisarCargo(idInput) {
+    const inp = document.getElementById(idInput);
+    if (!inp || inp.dataset.cargoListo) return;
+    inp.dataset.cargoListo = '1';
+    const caja = document.createElement('p');
+    caja.className = 'text-xs mt-1';
+    caja.id = `${idInput}_cargo`;
+    inp.insertAdjacentElement('afterend', caja);
+    let ultimo = '';
+    const consultar = async () => {
+      const v = inp.value.trim();
+      if (v === ultimo) return;
+      ultimo = v;
+      const rut = rutNormalizado(v);
+      if (!rut) { caja.textContent = ''; return; }
+      const r = await api(`/lookup/vecino?rut=${encodeURIComponent(rut)}`);
+      if (!r.ok || inp.value.trim() !== v) return;
+      const cargos = (r.data.data && r.data.data.cargos) || [];
+      if (!cargos.length) {
+        caja.className = 'text-xs mt-1 text-slate-500';
+        caja.textContent = 'Sin cargo registrado en organizaciones comunitarias.';
+        return;
+      }
+      caja.className = 'text-xs mt-1 text-amber-700 font-semibold';
+      caja.textContent = `${r.data.data.nombre || 'Esta persona'} es ${cargos.map(c => `${c.cargo} de ${c.organizacion}`).join(' y ')}.`;
+    };
+    inp.addEventListener('blur', consultar);
+    inp.addEventListener('change', consultar);
+  }
+
   function iniciarBuscadorOrg() {
     const caja = $('org_buscar');
     if (!caja) return;
@@ -638,10 +720,17 @@
       }
       return esc(v === null || v === undefined || v === '' ? '—' : v);
     };
+    // Las gestiones y los compromisos del tubo llevan sus evidencias en el mismo detalle:
+    // es donde el funcionario adjunta el respaldo y donde la jefatura lo revisa.
+    const conEvidencias = (modulo === 'gestiones' || modulo === 'tubo') && puede('evidencias', 'ver');
     await Swal.fire({
       title: `Detalle: ${m.singular}`,
-      html: `<dl class="text-left grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-2">${VER[modulo].map(([k, l, t]) => `<dt class="etiqueta sm:col-span-1 !mb-0">${esc(l)}</dt><dd class="sm:col-span-2 text-sm">${valor(k, t)}</dd>`).join('')}</dl>`,
-      width: 640, confirmButtonText: 'Cerrar', confirmButtonColor: '#DB0032'
+      html: `<dl class="text-left grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-2">${VER[modulo].map(([k, l, t]) => `<dt class="etiqueta sm:col-span-1 !mb-0">${esc(l)}</dt><dd class="sm:col-span-2 text-sm">${valor(k, t)}</dd>`).join('')}</dl>
+        ${conEvidencias ? '<hr class="my-3"><h3 class="etiqueta text-left !mb-2"><i class="fa-solid fa-paperclip"></i> Evidencias</h3><div id="panel-evi" class="text-left"></div>' : ''}`,
+      width: 640, confirmButtonText: 'Cerrar', confirmButtonColor: '#DB0032',
+      didOpen: conEvidencias
+        ? () => panelEvidencias(modulo === 'gestiones' ? { id_gestion: Number(id) } : { id_tubo: Number(id) }, d.codigo || m.singular)
+        : undefined
     });
   }
 
@@ -677,7 +766,7 @@
   async function pantallaSemaforo() {
     const cont = $('contenido');
     cont.innerHTML = '<p class="text-slate-500"><i class="fa-solid fa-spinner fa-spin"></i> Calculando...</p>';
-    const r = await api('/semaforo');
+    const r = await api(`/semaforo${qPeriodo()}`);
     if (actual !== 'semaforo') return;
     if (!r.ok) { cont.innerHTML = `<p class="text-red-700"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(r.data.message || 'No se pudo calcular.')}</p>`; return; }
     const d = r.data;
@@ -696,7 +785,7 @@
   async function pantallaEquipo() {
     const cont = $('contenido');
     cont.innerHTML = '<p class="text-slate-500"><i class="fa-solid fa-spinner fa-spin"></i> Calculando...</p>';
-    const r = await api('/semaforo/equipo');
+    const r = await api(`/semaforo/equipo${qPeriodo()}`);
     if (actual !== 'equipo') return;
     const cab = `<div class="flex flex-wrap items-center gap-2 mb-4"><h1 class="text-xl font-bold mr-auto"><i class="fa-solid fa-people-group text-red-700"></i> Equipo de la delegación</h1>
       ${puede('equipo', 'ver') ? '<button id="exp-equipo" class="btn btn-sec"><i class="fa-solid fa-file-excel text-green-700"></i> Exportar a Excel</button>' : ''}</div>`;
@@ -714,7 +803,7 @@
       const f = window.__equipo[Number(b.dataset.det)];
       Swal.fire({ title: esc(f.usuario.nombre), html: `<div class="text-left">${tarjetaPuntaje(f)}${tablaItems(f)}</div>`, width: 860, confirmButtonText: 'Cerrar', confirmButtonColor: '#DB0032' });
     }));
-    if ($('exp-equipo')) $('exp-equipo').addEventListener('click', () => descargar('/semaforo/equipo/export', `equipo_${hoyLocal()}.xlsx`, $('exp-equipo')));
+    if ($('exp-equipo')) $('exp-equipo').addEventListener('click', () => descargar(`/semaforo/equipo/export${qPeriodo()}`, `equipo_${hoyLocal()}.xlsx`, $('exp-equipo')));
   }
   async function descargar(ruta, nombre, boton) {
     if (boton) boton.disabled = true;
@@ -917,6 +1006,198 @@
     $('contenido').querySelectorAll('[data-pend]').forEach(el => { el.addEventListener('click', pendiente); });
   }
 
+  // ── Evidencias ─────────────────────────────────────────────────────────────
+  const EST_EVI = { Pendiente: 'p-off', Aprobada: 'p-ok', Rechazada: 'p-no' };
+  const MAX_LADO = 1600;        // una foto de teléfono no necesita más para servir de respaldo
+  const CALIDAD = 0.82;
+
+  // Reduce la foto en el teléfono antes de subirla: ahorra datos móviles y evita
+  // que una foto de 8 MP sea rechazada por el tope del servidor. Los PDF van tal cual.
+  function leerArchivo(file) {
+    return new Promise((resolve, reject) => {
+      if (file.size > 20 * 1024 * 1024) return reject(new Error('El archivo es demasiado grande.'));
+      const fr = new FileReader();
+      fr.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+      if (file.type === 'application/pdf') {
+        fr.onload = () => resolve({ datos: String(fr.result).split(',')[1], tipo: 'application/pdf', nombre: file.name });
+        return fr.readAsDataURL(file);
+      }
+      if (!/^image\//.test(file.type)) return reject(new Error('Solo se aceptan imágenes (JPG, PNG, WEBP) o PDF.'));
+      fr.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('No se pudo abrir la imagen.'));
+        img.onload = () => {
+          const escala = Math.min(1, MAX_LADO / Math.max(img.width, img.height));
+          const cv = document.createElement('canvas');
+          cv.width = Math.round(img.width * escala);
+          cv.height = Math.round(img.height * escala);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          const url = cv.toDataURL('image/jpeg', CALIDAD);
+          const base = (file.name || 'evidencia').replace(/\.[^.]+$/, '');
+          resolve({ datos: url.split(',')[1], tipo: 'image/jpeg', nombre: `${base}.jpg` });
+        };
+        img.src = String(fr.result);
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // Diálogo para adjuntar: destino = { id_gestion } o { id_tubo }.
+  async function adjuntarEvidencia(destino, etiqueta) {
+    let elegido = null;
+    const r = await Swal.fire({
+      title: 'Adjuntar evidencia',
+      html: `<div class="text-left space-y-3">
+          <p class="text-sm text-slate-600">Respaldo de <strong>${esc(etiqueta)}</strong>. Se acepta una foto o un PDF de hasta 5 MB. La revisa la jefatura.</p>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="btn btn-sec cursor-pointer text-center"><i class="fa-solid fa-camera"></i> Tomar foto
+              <input id="ev-camara" type="file" accept="image/*" capture="environment" class="hidden"></label>
+            <label class="btn btn-sec cursor-pointer text-center"><i class="fa-solid fa-paperclip"></i> Elegir archivo
+              <input id="ev-archivo" type="file" accept="image/*,application/pdf" class="hidden"></label>
+          </div>
+          <p id="ev-nombre" class="text-sm text-slate-500">Ningún archivo seleccionado.</p>
+          <img id="ev-vista" alt="" class="hidden max-h-48 w-full object-contain rounded border border-slate-200">
+          <label for="ev-desc" class="etiqueta">Descripción (opcional)</label>
+          <input id="ev-desc" class="campo" maxlength="255" placeholder="Qué muestra la evidencia">
+        </div>`,
+      width: 520, showCancelButton: true, confirmButtonText: 'Subir', cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#DB0032',
+      didOpen: () => {
+        const marcar = async e => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          document.getElementById('ev-nombre').textContent = 'Preparando…';
+          try {
+            elegido = await leerArchivo(f);
+            document.getElementById('ev-nombre').textContent = `${elegido.nombre} · ${Math.max(1, Math.round(elegido.datos.length * 0.75 / 1024))} KB`;
+            if (elegido.tipo !== 'application/pdf') {
+              const v = document.getElementById('ev-vista');
+              v.src = `data:${elegido.tipo};base64,${elegido.datos}`;
+              v.classList.remove('hidden');
+            }
+          } catch (err) {
+            elegido = null;
+            document.getElementById('ev-nombre').textContent = err.message;
+          }
+        };
+        document.getElementById('ev-camara').addEventListener('change', marcar);
+        document.getElementById('ev-archivo').addEventListener('change', marcar);
+      },
+      preConfirm: () => {
+        if (!elegido) { Swal.showValidationMessage('Elige una foto o un archivo.'); return false; }
+        return { ...elegido, descripcion: document.getElementById('ev-desc').value.trim() };
+      }
+    });
+    if (!r.isConfirmed || !r.value) return null;
+    const x = await api('/evidencias', { method: 'POST', body: { ...destino, ...r.value } });
+    if (x.ok) { toast('success', x.data.message); return x.data.data; }
+    aviso('error', 'No se pudo adjuntar', x.data.message || 'Error del servidor.');
+    return null;
+  }
+
+  function filaEvidencia(e, conRevision) {
+    const propia = Number(e.id_subido_por) === usuario.id;
+    const origen = e.gestion_codigo ? `Gestión ${esc(e.gestion_codigo)}` : (e.tubo_codigo ? `Compromiso ${esc(e.tubo_codigo)}` : '—');
+    return `<article class="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
+      <div class="flex flex-wrap items-center gap-2 justify-between">
+        <div class="flex items-center gap-2">
+          <span class="cod">${esc(e.codigo)}</span>
+          <span class="pastilla ${EST_EVI[e.estado] || ''}">${esc(e.estado)}</span>
+        </div>
+        <span class="text-xs text-slate-500">${origen}</span>
+      </div>
+      <p class="text-sm"><strong>${esc(e.nombre_archivo)}</strong>
+        <span class="text-xs text-slate-500">· ${Math.max(1, Math.round(e.tamano / 1024))} KB · subió ${esc(e.subido_por)} el ${esc(fechaHora(e.created_at))}</span></p>
+      ${e.descripcion ? `<p class="text-sm text-slate-600">${esc(e.descripcion)}</p>` : ''}
+      ${e.estado !== 'Pendiente' ? `<p class="text-xs text-slate-500">${esc(e.estado)} por ${esc(e.revisor || '—')} el ${esc(fechaHora(e.fecha_revision))}${e.observacion_revision ? `: ${esc(e.observacion_revision)}` : ''}</p>` : ''}
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-sec !py-1 !text-xs" data-ver-evi="${e.id}"><i class="fa-regular fa-eye"></i> Ver archivo</button>
+        ${conRevision && e.estado === 'Pendiente' && !propia ? `
+          <button class="btn btn-primario !py-1 !text-xs" data-aprobar="${e.id}"><i class="fa-solid fa-check"></i> Aprobar</button>
+          <button class="btn btn-sec !py-1 !text-xs" data-rechazar="${e.id}"><i class="fa-solid fa-xmark"></i> Rechazar</button>` : ''}
+        ${puede('evidencias', 'eliminar') && (propia || puede('equipo', 'ver')) ? `<button class="btn btn-sec !py-1 !text-xs" data-borrar-evi="${e.id}"><i class="fa-regular fa-trash-can"></i> Eliminar</button>` : ''}
+      </div>
+    </article>`;
+  }
+
+  // Abre el archivo en una pestaña nueva. Va por fetch porque el endpoint exige el token.
+  async function verEvidencia(id) {
+    const t = Sesion.token(), d = Sesion.delegacion();
+    const cab = { Authorization: `Bearer ${t}` };
+    if (d) cab['X-Delegacion'] = d;
+    try {
+      const r = await fetch(`${API_URL}/evidencias/${id}/archivo`, { headers: cab });
+      if (!r.ok) return aviso('error', 'No se pudo abrir', 'La evidencia ya no está disponible.');
+      const url = URL.createObjectURL(await r.blob());
+      window.open(url, '_blank', 'noopener');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (_) { aviso('error', 'No se pudo abrir', 'Revisa tu conexión.'); }
+  }
+
+  function engancharEvidencias(cont, recargar) {
+    cont.querySelectorAll('[data-ver-evi]').forEach(b => b.addEventListener('click', () => verEvidencia(b.dataset.verEvi)));
+    cont.querySelectorAll('[data-aprobar]').forEach(b => b.addEventListener('click', async () => {
+      const x = await api(`/evidencias/${b.dataset.aprobar}/revision`, { method: 'PUT', body: { estado: 'Aprobada' } });
+      if (x.ok) { toast('success', x.data.message); recargar(); } else aviso('error', 'No se pudo aprobar', x.data.message);
+    }));
+    cont.querySelectorAll('[data-rechazar]').forEach(b => b.addEventListener('click', async () => {
+      const r = await Swal.fire({
+        title: 'Rechazar evidencia', input: 'text', inputLabel: 'Motivo del rechazo',
+        inputPlaceholder: 'Por qué no sirve como respaldo', showCancelButton: true,
+        confirmButtonText: 'Rechazar', cancelButtonText: 'Cancelar', confirmButtonColor: '#DB0032',
+        inputValidator: v => (v && v.trim() ? undefined : 'El motivo es obligatorio.')
+      });
+      if (!r.isConfirmed) return;
+      const x = await api(`/evidencias/${b.dataset.rechazar}/revision`, { method: 'PUT', body: { estado: 'Rechazada', observacion: r.value.trim() } });
+      if (x.ok) { toast('success', x.data.message); recargar(); } else aviso('error', 'No se pudo rechazar', x.data.message);
+    }));
+    cont.querySelectorAll('[data-borrar-evi]').forEach(b => b.addEventListener('click', async () => {
+      const c = await Swal.fire({ icon: 'warning', title: '¿Eliminar la evidencia?', showCancelButton: true, confirmButtonText: 'Eliminar', cancelButtonText: 'Cancelar', confirmButtonColor: '#DB0032' });
+      if (!c.isConfirmed) return;
+      const x = await api(`/evidencias/${b.dataset.borrarEvi}`, { method: 'DELETE' });
+      if (x.ok) { toast('success', x.data.message); recargar(); } else aviso('error', 'No se pudo eliminar', x.data.message);
+    }));
+  }
+
+  // Bandeja: lo que la jefatura tiene que revisar, y lo que el funcionario ya subió.
+  let filtroEvi = 'Pendiente';
+  async function pantallaEvidencias() {
+    const cont = $('contenido');
+    const revisa = puede('evidencias', 'editar');
+    const r = await api(`/evidencias${filtroEvi ? `?estado=${filtroEvi}` : ''}`);
+    if (!r.ok) return aviso('error', 'No se pudieron cargar', r.data.message || 'Error del servidor.');
+    const filas = r.data.data;
+    cont.innerHTML = `
+      <h1 class="text-xl font-bold mb-1"><i class="fa-solid fa-paperclip text-red-700" aria-hidden="true"></i> Evidencias</h1>
+      <p class="text-sm text-slate-600 mb-4">${revisa ? 'Respaldos subidos por el equipo. Apruébalos o recházalos indicando el motivo.' : 'Respaldos que has subido y en qué estado quedaron.'}</p>
+      <div class="grupo-vista mb-4 flex-wrap">
+        ${['Pendiente', 'Aprobada', 'Rechazada', ''].map(e => `<button class="btn btn-sec !py-1 !text-xs ${filtroEvi === e ? 'activa' : ''}" data-filtro="${e}">${e || 'Todas'}</button>`).join('')}
+      </div>
+      ${filas.length ? `<div class="grid gap-3 md:grid-cols-2">${filas.map(e => filaEvidencia(e, revisa)).join('')}</div>`
+        : `<p class="bg-white rounded-xl border p-4 text-slate-500">No hay evidencias ${esc((filtroEvi || 'registradas').toLowerCase())}.</p>`}`;
+    cont.querySelectorAll('[data-filtro]').forEach(b => b.addEventListener('click', () => { filtroEvi = b.dataset.filtro; pantallaEvidencias(); }));
+    engancharEvidencias(cont, pantallaEvidencias);
+  }
+
+  // Panel de evidencias dentro del detalle de una gestión o de un compromiso.
+  async function panelEvidencias(destino, etiqueta) {
+    const clave = destino.id_gestion ? `id_gestion=${destino.id_gestion}` : `id_tubo=${destino.id_tubo}`;
+    const pinta = async () => {
+      const r = await api(`/evidencias?${clave}`);
+      const filas = r.ok ? r.data.data : [];
+      const caja = document.getElementById('panel-evi');
+      if (!caja) return;
+      caja.innerHTML = `
+        ${puede('evidencias', 'crear') ? '<button id="evi-nueva" class="btn btn-primario !py-1 !text-xs mb-2"><i class="fa-solid fa-camera"></i> Adjuntar evidencia</button>' : ''}
+        ${filas.length ? `<div class="space-y-2">${filas.map(e => filaEvidencia(e, puede('evidencias', 'editar'))).join('')}</div>`
+          : '<p class="text-sm text-slate-500">Sin evidencias adjuntas.</p>'}`;
+      const nueva = document.getElementById('evi-nueva');
+      if (nueva) nueva.addEventListener('click', async () => { if (await adjuntarEvidencia(destino, etiqueta)) pinta(); });
+      engancharEvidencias(caja, pinta);
+    };
+    await pinta();
+  }
+
   // ── Ingreso de atención ────────────────────────────────────────────────────
   async function pantallaIngreso() {
     const cont = $('contenido');
@@ -937,6 +1218,7 @@
         <div class="md:col-span-2 flex gap-2 justify-end"><button type="button" id="a_cancelar" class="btn btn-sec">Cancelar</button><button type="reset" id="a_limpiar" class="btn btn-sec">Limpiar</button><button type="submit" id="a_guardar" class="btn btn-primario"><i class="fa-solid fa-floppy-disk"></i> Guardar atención</button></div>
       </form>`;
     const f = $('f-atencion');
+    avisarCargo('a_rut');
     f.addEventListener('input', () => { sucio = true; });
     f.addEventListener('reset', () => { sucio = false; $('a_sub').disabled = true; $('a_sub').innerHTML = '<option value="">Primero elija un tipo</option>'; document.querySelectorAll('.error-campo').forEach(e => { e.textContent = ''; }); });
 
@@ -999,6 +1281,7 @@
     const c = await api('/lookup/config');
     if (c.ok) config = c.data;
     pintarCabecera(); pintarMenu();
+    $('abrir-menu').addEventListener('click', alternarMenuMovil);
     pintarPeriodo();   // sin await: la insignia aparece cuando responda, sin retrasar la pantalla
     abrir(primero());
   })();

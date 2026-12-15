@@ -23,6 +23,42 @@ const { ITEMS, CARGOS, USUARIOS_MATRIZ } = require('../src/config/matriz');
 
 const PERIODO = { nombre: '4.º Trimestre 2026', inicio: '2026-10-01', fin: '2026-12-31' };
 
+// ─── Datos de demostración ───────────────────────────────────────────────────
+// Son sintéticos, no corresponden a personas reales, pero están escritos como lo
+// estaría un registro municipal: la pauta de la entrega final exige nombres
+// verosímiles y actividades coherentes, no textos de relleno.
+const VECINOS_DEMO = [
+  { nombre: 'Camila Rojas Fuentes', rut: '12345678-5', telefono: '+56912345678' },
+  { nombre: 'Luis Toro Maldonado', rut: '15987456-K', telefono: '+56987654321' },
+  { nombre: 'Gloria Sepúlveda Ramos', rut: '9876543-3', telefono: '+56955512340' },
+  { nombre: 'Ernesto Villalobos Paredes', rut: '17456321-9', telefono: '+56944477788' },
+  { nombre: 'Marisol Cáceres Pinto', rut: '13222444-6', telefono: '+56933366699' }
+];
+// Actividad típica de cada ítem de la matriz, por su código.
+const ACTIVIDADES_DEMO = {
+  'ATN-USU': ['Atención por corte de alumbrado público en Avenida del Mar', 'Atención por solicitud de retiro de escombros', 'Atención por consulta sobre subsidio habitacional', 'Atención por reclamo de ruidos molestos'],
+  'ATN-TEL': ['Atención telefónica por estado de una solicitud de poda', 'Atención telefónica por horario de la delegación', 'Atención telefónica por operativo de limpieza'],
+  'ATN-TER': ['Atención en terreno por filtración de agua en la vía pública', 'Atención en terreno por microbasural en el pasaje', 'Atención en terreno por vereda en mal estado'],
+  'VIS-TER': ['Visita a sede social para revisar el estado del techo', 'Visita a la multicancha para catastro de luminarias', 'Visita a terreno para verificar un anegamiento'],
+  'REU-ORG': ['Reunión con la directiva de la Junta de Vecinos Las Acacias', 'Reunión con el Club Deportivo Estrella del Norte', 'Reunión con el Comité de Adelanto El Algarrobo'],
+  'INF-INV': ['Informe mensual de inventario de la delegación'],
+  'INF-COM': ['Envío de la agenda semanal a la Dirección de Comunicaciones'],
+  'EMERG': ['Apoyo en emergencia por anegamiento en sector Pampa', 'Apoyo en emergencia por corte de suministro de agua']
+};
+const actividadDemo = (codigo, i) => {
+  const lista = ACTIVIDADES_DEMO[codigo];
+  return lista ? lista[i % lista.length] : null;
+};
+const REMITENTES_DEMO = ['Junta de Vecinos Las Acacias', 'Club Deportivo Estrella del Norte', 'Comité de Adelanto El Algarrobo', 'Centro de Madres Manos Activas'];
+const TEMAS_CARTA_DEMO = [
+  'Solicitud de luminarias para el pasaje interior',
+  'Solicitud de operativo de limpieza en la multicancha',
+  'Petición de reparación de veredas frente a la sede',
+  'Solicitud de contenedores de basura adicionales',
+  'Petición de poda de árboles en la calle principal',
+  'Solicitud de señalética de tránsito en el cruce'
+];
+
 function leerArgumentos(args) {
   return {
     aplicar: args.includes('--aplicar'),
@@ -138,9 +174,11 @@ async function main({ aplicar, claveDemo, datosDemo }, log = console.log) {
         for (let k = 0; k < cantidad; k++) {
           const f = sumar(hoy, -((k * 2 + i) % 40));
           if (f < PERIODO.inicio) continue;
+          const vecino = VECINOS_DEMO[n % VECINOS_DEMO.length];
           const [g] = await db.query(
             'INSERT INTO gestiones (codigo, fecha_gestion, actividad, id_item, contacto_nombre, contacto_telefono, contacto_rut, puntua, unidades, id_delegacion, id_responsable) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)',
-            ['TMP', f, `${ITEMS[m.item].nombre} (demo)`, idItem.get(m.item), m.contacto ? 'Vecino de ejemplo' : null, m.contacto ? '+56912345678' : null, m.contacto ? '12345678-5' : null, deleg, r.insertId]);
+            ['TMP', f, actividadDemo(m.item, n) || ITEMS[m.item].nombre, idItem.get(m.item),
+              m.contacto ? vecino.nombre : null, m.contacto ? vecino.telefono : null, m.contacto ? vecino.rut : null, deleg, r.insertId]);
           const [, mes, dd] = f.split('-').map(Number);
           n++;
           await db.query('UPDATE gestiones SET codigo = ?, codigo_area = ? WHERE id_gestion = ?',
@@ -162,13 +200,13 @@ async function main({ aplicar, claveDemo, datosDemo }, log = console.log) {
     if (datosDemo) {
       const [hayOrg] = await db.query("SELECT COUNT(*) AS n FROM organizaciones WHERE nombre LIKE '%(demo)'");
       if (!Number(hayOrg[0].n)) {
-        const orgs = [['Junta de Vecinos Villa Ejemplo Norte (demo)', 'CENTRO'], ['Club Deportivo Ejemplo Sur (demo)', 'ANTENA'], ['Centro de Madres Ejemplo (demo)', 'CIAS'], ['Comité de Adelanto Rural Ejemplo (demo)', 'RURAL']];
+        const orgs = [['Junta de Vecinos Las Acacias (demo)', 'CENTRO'], ['Club Deportivo Estrella del Norte (demo)', 'ANTENA'], ['Centro de Madres Manos Activas (demo)', 'CIAS'], ['Comité de Adelanto El Algarrobo (demo)', 'RURAL']];
         // Directiva ficticia para que el módulo no aparezca vacío en la demostración.
-        const directiva = [['Presidente', 'Ana Presidenta de Ejemplo'], ['Secretario', 'Bruno Secretario de Ejemplo'], ['Tesorero', 'Carla Tesorera de Ejemplo']];
+        const directiva = [['Presidente', 'Camila Rojas Fuentes', '12345678-5'], ['Secretario', 'Luis Toro Maldonado', '15987456-K'], ['Tesorero', 'Gloria Sepúlveda Ramos', '9876543-3']];
         for (const [n, t] of orgs) {
           const [o] = await db.query("INSERT INTO organizaciones (nombre, territorio, socios_activos, estado) VALUES (?, ?, 25, 'Activo')", [n, t]);
-          for (const [cargo, quien] of directiva) {
-            await db.query("INSERT INTO organizacion_directiva (id_organizacion, cargo, nombre, telefono, estado) VALUES (?, ?, ?, '+56912345678', 'Activo')", [o.insertId, cargo, quien]);
+          for (const [cargo, quien, rutDir] of directiva) {
+            await db.query("INSERT INTO organizacion_directiva (id_organizacion, cargo, nombre, rut, telefono, estado) VALUES (?, ?, ?, ?, '+56912345678', 'Activo')", [o.insertId, cargo, quien, rutDir]);
           }
         }
         const [del] = await db.query("SELECT id_usuario FROM usuarios WHERE correo = 'delegado@demo.sgr.cl'");
@@ -178,7 +216,7 @@ async function main({ aplicar, claveDemo, datosDemo }, log = console.log) {
           for (const [i, [para, estado, pron]] of cartas.entries()) {
             const [r] = await db.query(
               'INSERT INTO cartas (codigo, fecha, numero, para, remite, tema, estado, pronunciamiento, id_delegacion, id_responsable) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-              ['TMP', sumar(hoy, -12 + i), String(10000 + i), para, 'Remitente de ejemplo', `Solicitud de ejemplo ${i + 1} (demo)`, estado, pron, deleg, resp]);
+              ['TMP', sumar(hoy, -12 + i), String(10000 + i), para, REMITENTES_DEMO[i % REMITENTES_DEMO.length], TEMAS_CARTA_DEMO[i % TEMAS_CARTA_DEMO.length], estado, pron, deleg, resp]);
             await db.query('UPDATE cartas SET codigo = ? WHERE id_carta = ?', [`CAR-${String(r.insertId).padStart(5, '0')}`, r.insertId]);
           }
         }

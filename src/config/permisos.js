@@ -30,7 +30,8 @@ const MODULOS_REALES = {
   'periodos': 'Períodos',
   'cartas': 'Tubo de cartas',
   'organizaciones': 'Organizaciones (JJVV y otras)',
-  'directiva': 'Directiva de organizaciones'
+  'directiva': 'Directiva de organizaciones',
+  'evidencias': 'Evidencias de respaldo'
 };
 
 // Pantallas de consulta con lógica real pero sin altas/bajas: solo tienen la acción "ver".
@@ -90,6 +91,7 @@ const ROLES_DEMO = [
       'metas-cargo': acc('ver', 'crear', 'editar', 'exportar'), 'periodos': acc('ver', 'crear', 'editar', 'exportar'),
       'cartas': acc('ver', 'exportar'), 'organizaciones': acc('ver', 'crear', 'editar', 'exportar'),
       'directiva': acc('ver', 'crear', 'editar', 'exportar'),
+      'evidencias': acc('ver', 'crear', 'editar', 'eliminar'),   // «editar» es aprobar o rechazar
       ...vistas('semaforo', 'equipo'),
       ...plantillas('vecinos', 'tipos-gestion', 'verificacion', 'alertas', 'reportes') } },
   { codigo: 'DELEGADO', nombre: 'Delegado municipal', alcance: 'Delegación',
@@ -102,6 +104,7 @@ const ROLES_DEMO = [
       'metas-cargo': acc('ver', 'exportar'), 'periodos': acc('ver'),
       'cartas': [...TODAS], 'organizaciones': acc('ver', 'crear', 'editar', 'exportar'),
       'directiva': [...TODAS],
+      'evidencias': acc('ver', 'crear', 'editar', 'eliminar'),
       ...vistas('semaforo', 'equipo'),
       ...plantillas('vecinos', 'verificacion', 'alertas', 'reportes') } },
   { codigo: 'FUNC', nombre: 'Funcionario', alcance: 'Delegación',
@@ -117,7 +120,7 @@ const ROLES_DEMO = [
     descripcion: 'Solo consulta y exportación.',
     permisos: {
       ...Object.fromEntries(['atenciones', 'delegaciones', ...CATALOGOS, 'gestiones', 'tubo'].map(m => [m, acc('ver', 'exportar')])),
-      'metas-cargo': acc('ver'), 'periodos': acc('ver'), 'cartas': acc('ver', 'exportar'), 'organizaciones': acc('ver', 'exportar'), 'directiva': acc('ver', 'exportar'),
+      'metas-cargo': acc('ver'), 'periodos': acc('ver'), 'cartas': acc('ver', 'exportar'), 'organizaciones': acc('ver', 'exportar'), 'directiva': acc('ver', 'exportar'), 'evidencias': acc('ver'),
       ...vistas('semaforo', 'equipo'),
       ...plantillas('reportes') } },
   // Cargos de las delegaciones (descriptor de funciones). Un funcionario registra y ve lo suyo;
@@ -129,6 +132,8 @@ const ROLES_DEMO = [
       'semaforo': acc('ver'), 'valoraciones': acc('ver'), 'ausencias': acc('ver'), 'cartas': acc('ver'), 'organizaciones': acc('ver'),
       // Organizaciones Comunitarias mantiene la directiva de cada organización; el resto solo la consulta.
       'directiva': c.codigo === 'OROC' ? acc('ver', 'crear', 'editar', 'exportar') : acc('ver'),
+      // Sube y borra las suyas, pero NO las aprueba: la revisión la hace la jefatura.
+      'evidencias': acc('ver', 'crear', 'eliminar'),
       ...(c.extra && c.extra.includes('atenciones') ? { 'atenciones': acc('ver', 'crear') } : {}),
       // Gestión y Planificación informa al delegado sobre el avance de cada colaborador
       ...(c.equipo ? { 'equipo': acc('ver'), 'metas-cargo': acc('ver') } : {}),
@@ -141,7 +146,7 @@ const PERMISOS_BASE = Object.fromEntries(ROLES_DEMO.map(r => [r.nombre, r.permis
 
 // Módulos que se agregan con la matriz SGR. scripts/preparar-matriz.js los suma a los roles que ya
 // existen en la base (sin quitar nada de lo que ya tengan).
-const MODULOS_MATRIZ = ['gestiones', 'tubo', 'valoraciones', 'ausencias', 'metas-cargo', 'periodos', 'cartas', 'organizaciones', 'directiva', ...Object.keys(MODULOS_VISTA)];
+const MODULOS_MATRIZ = ['gestiones', 'tubo', 'valoraciones', 'ausencias', 'metas-cargo', 'periodos', 'cartas', 'organizaciones', 'directiva', 'evidencias', ...Object.keys(MODULOS_VISTA)];
 
 const tienePropia = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 

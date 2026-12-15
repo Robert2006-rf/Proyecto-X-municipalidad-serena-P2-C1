@@ -93,13 +93,13 @@ const CARGOS = [
 
 // Usuarios de demostración (datos ficticios, sin personas reales). Contraseña: la que se entregue por separado.
 const USUARIOS_MATRIZ = [
-  { nombre: 'Ana Apoyo Administrativo', correo: 'apoyo@demo.sgr.cl', cargo: 'APA' },
-  { nombre: 'Omar Organizaciones', correo: 'organizaciones@demo.sgr.cl', cargo: 'OROC' },
-  { nombre: 'Greta Gestora Social', correo: 'social@demo.sgr.cl', cargo: 'GSOC' },
-  { nombre: 'Pablo Planificación', correo: 'planificacion@demo.sgr.cl', cargo: 'PYG' },
-  { nombre: 'Carla Coordinadora Servicios', correo: 'servicios@demo.sgr.cl', cargo: 'COS' },
-  { nombre: 'Sergio Seguridad', correo: 'seguridad@demo.sgr.cl', cargo: 'SEG' },
-  { nombre: 'Cecilia Compras', correo: 'compras@demo.sgr.cl', cargo: 'COMP' }
+  { nombre: 'Antonia Fuentes Lagos', correo: 'apoyo@demo.sgr.cl', cargo: 'APA' },
+  { nombre: 'Rodrigo Pizarro Leiva', correo: 'organizaciones@demo.sgr.cl', cargo: 'OROC' },
+  { nombre: 'Valentina Araya Cortés', correo: 'social@demo.sgr.cl', cargo: 'GSOC' },
+  { nombre: 'Matías Vergara Soto', correo: 'planificacion@demo.sgr.cl', cargo: 'PYG' },
+  { nombre: 'Paulina Herrera Muñoz', correo: 'servicios@demo.sgr.cl', cargo: 'COS' },
+  { nombre: 'Jorge Núñez Tapia', correo: 'seguridad@demo.sgr.cl', cargo: 'SEG' },
+  { nombre: 'Marcela Olivares Díaz', correo: 'compras@demo.sgr.cl', cargo: 'COMP' }
 ];
 
 module.exports = { ITEMS, CARGOS, USUARIOS_MATRIZ };

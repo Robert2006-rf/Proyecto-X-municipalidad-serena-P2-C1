@@ -69,6 +69,6 @@ pm2 restart sgr-api --update-env
 - **Verificar:** `GET /api/status` responde y el login funciona; el commit/tag desplegado debe coincidir con el entregado (`git describe --tags`).
 
 ## Pruebas
-- **Automáticas:** `npm test` (117 pruebas: permisos por rol, delegaciones, login, recuperación, CRUD, exportación, anti-escalamiento, reglas y puntaje de la matriz, RUT obligatorio, directiva de organizaciones y fechas de compromiso). Usan una base SQLite con la misma estructura y no reemplazan la validación en AWS.
+- **Automáticas:** `npm test` (131 pruebas: permisos por rol, delegaciones, login, recuperación, CRUD, exportación, anti-escalamiento, reglas y puntaje de la matriz, RUT obligatorio, directiva de organizaciones, fechas de compromiso y evidencias con archivo). Usan una base SQLite con la misma estructura y no reemplazan la validación en AWS.
 - **Funcionales manuales:** `docs/Plan_y_registro_de_pruebas_SGR.xlsx` (hoja «Pruebas funcionales»: requisito, módulo, precondiciones, pasos, esperado, obtenido, estado, evidencia, responsable, fecha) y hoja «Defectos».
 - **Estrés:** `node scripts/prueba-estres.js --url=http://<IP>:3000 --correo=<usuario con permiso de exportar> --clave=... --niveles=5,10,20,40,80`. Registra los resultados en la hoja «Pruebas de estrés». `--escritura` crea datos de prueba.
